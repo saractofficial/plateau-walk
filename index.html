@@ -347,7 +347,7 @@
     <!-- 動画 -->
     <section class="pane" id="pane-video">
       <div class="ptitle">動画</div>
-      <p class="psub">光る ◯ がルートを歩き、青い軌跡を描くアニメーションを作ります。3D では地形の起伏と建物が立体で見えます<br><small style="color:#94a3b8">ver 2026.11.18</small></p>
+      <p class="psub">光る ◯ がルートを歩き、青い軌跡を描くアニメーションを作ります。3D では地形の起伏と建物が立体で見えます<br><small style="color:#94a3b8">ver 2026.11.22</small></p>
       <div class="card">
         <label>タイトル</label>
         <input type="text" id="vTitle" value="あるく行路" maxlength="30">
@@ -377,7 +377,7 @@
     <!-- 設定 -->
     <section class="pane" id="pane-data">
       <div class="ptitle">設定</div>
-      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.11.18（1分版・高画質・Wikipedia検索）</b></p>
+      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.11.22（編集アプリ対応MP4）</b></p>
       <p class="psub">ふだんは触らなくても大丈夫です。必要なときだけ変更してください</p>
 
       <div class="card">
@@ -2219,27 +2219,99 @@ document.getElementById("vPng").onclick=()=>{
   vStop(); vResetOut(); V.tailF=1; V.static=true; V.pause=null; vFrame(1,0);
   V.canvas.toBlob(b=>{ V.blob=b; V.ext="png"; V.kind="image"; document.getElementById("vSaveRow").hidden=false; vMsg("画像ができました"); },"image/png");
 };
-document.getElementById("vRec").onclick=()=>{
-  if(!V.canvas.captureStream || !window.MediaRecorder){ vMsg("この端末のブラウザは動画の書き出しに対応していません"); return; }
+/* ========= 動画の書き出し：1コマずつ描いて標準的な MP4 を作る（編集アプリでも扱いやすい） ========= */
+let MX=null;
+function loadMuxer(){
+  if(MX) return MX;
+  MX=new Promise((res,rej)=>{ const s=document.createElement("script"); s.src="https://unpkg.com/mp4-muxer@5.2.2/build/mp4-muxer.js";
+    s.onload=()=>window.Mp4Muxer?res(window.Mp4Muxer):rej(new Error("no muxer")); s.onerror=()=>rej(new Error("MP4部品を読み込めませんでした")); document.head.appendChild(s);
+  }).catch(e=>{ MX=null; throw e; });
+  return MX;
+}
+async function pickAvc(W,H,fps,bitrate){
+  if(!window.VideoEncoder || !window.VideoFrame) return null;
+  for(const codec of ["avc1.640033","avc1.4d0033","avc1.640034","avc1.42003e","avc1.640028"]){
+    const cfg={codec, width:W, height:H, bitrate, framerate:fps, avc:{format:"avc"}, latencyMode:"quality"};
+    try{ const r=await VideoEncoder.isConfigSupported(cfg); if(r&&r.supported) return cfg; }catch(e){}
+    try{ const c2=Object.assign({},cfg,{hardwareAcceleration:"prefer-hardware"}); const r=await VideoEncoder.isConfigSupported(c2); if(r&&r.supported) return c2; }catch(e){}
+  }
+  return null;
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function wait3dTiles(maxMs){
+  const m=V.map; if(!m) return; const t0=performance.now();
+  while(performance.now()-t0<maxMs){ try{ if(m.areTilesLoaded()) return; }catch(e){ return; } await sleep(20); }
+}
+function vRecDone(blob, ext, note){
+  V.blob=blob; V.ext=ext; V.kind="video";
+  const vid=document.getElementById("vVideo"); vid.src=URL.createObjectURL(V.blob); vid.hidden=false; V.canvas.hidden=true;
+  V.onTick=null; document.getElementById("vSaveRow").hidden=false;
+  vMsg(`動画ができました（${V.W}×${V.H}・${(V.blob.size/1e6).toFixed(1)}MB・${ext.toUpperCase()}${note||""}）`);
+  ["vRec","vPlay","vPng"].forEach(id=>document.getElementById(id).disabled=false);
+}
+function vRecFail(msg){ V.onTick=null; vMsg(msg); ["vRec","vPlay","vPng"].forEach(id=>document.getElementById(id).disabled=false); }
+async function vRecFrames(q){
+  const W=V.W, H=V.H, fps=q.fps, bitrate=Math.round(q.mbps*1e6);
+  const cfg=await pickAvc(W,H,fps,bitrate); if(!cfg) return false;
+  let M; try{ M=await loadMuxer(); }catch(e){ return false; }
+  const target=new M.ArrayBufferTarget();
+  const muxer=new M.Muxer({target, video:{codec:"avc", width:W, height:H, frameRate:fps}, fastStart:"in-memory", firstTimestampBehavior:"offset"});
+  let encErr=null;
+  const enc=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta), error:e=>{ encErr=e; }});
+  try{ enc.configure(cfg); }catch(e){ return false; }
+  const id=++V.anim; V.playing=true;
+  const lead=0.6, tail= V.is3d ? 2.4 : 1.5, T=V.dur, total=lead+T+tail, N=Math.round(total*fps), dt=1e6/fps;
+  V.static=false; V.pause=null; V.spots.forEach(x=>x.shownT=null);
+  const t0=performance.now();
+  for(let i=0;i<N;i++){
+    if(id!==V.anim){ try{ enc.close(); }catch(e){} vRecFail("書き出しを中止しました"); return true; }
+    if(encErr) break;
+    const t=i/fps, w=walkAt(t-lead), prog= t<lead ? 0 : w.prog;
+    V.pause=w.stop; V.pauseF=w.f; V.tailF=Math.max(0,Math.min(1,(t-lead-T)/tail));
+    if(V.is3d){
+      // カメラを動かしてから、地図タイルの読み込みを最大0.4秒待って描き直す
+      const keep=V.spots.map(x=>x.shownT);
+      vFrame(prog,t);
+      let ok=true; try{ ok=V.map.areTilesLoaded(); }catch(e){}
+      if(!ok){ await wait3dTiles(400); V.spots.forEach((x,k)=>x.shownT=keep[k]); vFrame(prog,t); }
+    } else vFrame(prog,t);
+    const fr=new VideoFrame(V.canvas,{timestamp:Math.round(i*dt), duration:Math.round(dt)});
+    enc.encode(fr,{keyFrame: i%fps===0}); fr.close();
+    while(enc.encodeQueueSize>3 && !encErr) await sleep(4);
+    if(i%3===0){
+      const f=(i+1)/N, el=(performance.now()-t0)/1000, rest= f>0.03 ? Math.max(0,el/f-el) : null;
+      vMsg(`動画を作成中… ${(f*100).toFixed(2)}%`+(rest!=null?`（残り 約${Math.ceil(rest)}秒）`:"")+"　画面を閉じずにお待ちください");
+      await sleep(0);
+    }
+  }
+  V.playing=false;
+  if(encErr){ try{ enc.close(); }catch(e){} return false; }
+  vMsg("動画を仕上げています…");
+  try{ await enc.flush(); enc.close(); muxer.finalize(); }catch(e){ return false; }
+  vRecDone(new Blob([target.buffer],{type:"video/mp4"}), "mp4", "・編集アプリ対応");
+  return true;
+}
+function vRecRealtime(q){
+  if(!V.canvas.captureStream || !window.MediaRecorder){ vRecFail("この端末のブラウザは動画の書き出しに対応していません"); return; }
   const types=["video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm"];
   const mime=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||"";
-  vStop(); vResetOut();
-  const q=vQuality(), stream=V.canvas.captureStream(q.fps), chunks=[];
-  let rec; try{ rec=new MediaRecorder(stream, mime?{mimeType:mime, videoBitsPerSecond:Math.round(q.mbps*1e6)}:{videoBitsPerSecond:Math.round(q.mbps*1e6)}); }catch(e){ vMsg("録画を開始できませんでした"); return; }
+  const stream=V.canvas.captureStream(q.fps), chunks=[];
+  let rec; try{ rec=new MediaRecorder(stream, mime?{mimeType:mime, videoBitsPerSecond:Math.round(q.mbps*1e6)}:{videoBitsPerSecond:Math.round(q.mbps*1e6)}); }catch(e){ vRecFail("録画を開始できませんでした"); return; }
   V.rec=rec;
   rec.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
-  rec.onstop=()=>{
-    const type=rec.mimeType||mime||"video/webm";
-    V.blob=new Blob(chunks,{type}); V.ext = /mp4/.test(type) ? "mp4" : "webm"; V.kind="video";
-    const vid=document.getElementById("vVideo"); vid.src=URL.createObjectURL(V.blob); vid.hidden=false; V.canvas.hidden=true;
-    V.onTick=null; document.getElementById("vSaveRow").hidden=false;
-    vMsg(`動画ができました（${V.W}×${V.H}・${(V.blob.size/1e6).toFixed(1)}MB・${V.ext.toUpperCase()}）`);
-    ["vRec","vPlay","vPng"].forEach(id=>document.getElementById(id).disabled=false);
-  };
-  ["vRec","vPlay","vPng"].forEach(id=>document.getElementById(id).disabled=true);
+  rec.onstop=()=>{ const type=rec.mimeType||mime||"video/webm"; vRecDone(new Blob(chunks,{type}), /mp4/.test(type)?"mp4":"webm", "・簡易録画"); };
   V.onTick=f=>vMsg(`録画中… ${(f*100).toFixed(2)}%（画面を閉じずにお待ちください）`);
   vFrame(0,0); rec.start(250);
   vAnimate(()=>setTimeout(()=>rec.state==="recording"&&rec.stop(),200));
+}
+document.getElementById("vRec").onclick=async()=>{
+  vStop(); vResetOut();
+  const q=vQuality();
+  ["vRec","vPlay","vPng"].forEach(id=>document.getElementById(id).disabled=true);
+  vMsg("動画の作成を準備しています…");
+  let done=false;
+  try{ done=await vRecFrames(q); }catch(e){ console.warn(e); done=false; }
+  if(!done){ vStop(); vRecRealtime(q); }
 };
 function vFileName(){ const d=new Date(); const p=n=>String(n).padStart(2,"0");
   return `arukukouro_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.${V.ext}`; }
