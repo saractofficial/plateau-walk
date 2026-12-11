@@ -347,7 +347,7 @@
     <!-- 動画 -->
     <section class="pane" id="pane-video">
       <div class="ptitle">動画</div>
-      <p class="psub">光る ◯ がルートを歩き、青い軌跡を描くアニメーションを作ります。3D では地形の起伏と建物が立体で見えます<br><small style="color:#94a3b8">ver 2026.12.10</small></p>
+      <p class="psub">光る ◯ がルートを歩き、青い軌跡を描くアニメーションを作ります。3D では地形の起伏と建物が立体で見えます<br><small style="color:#94a3b8">ver 2026.12.12</small></p>
       <div class="card">
         <label>タイトル</label>
         <input type="text" id="vTitle" value="あるく行路" maxlength="30">
@@ -377,7 +377,7 @@
     <!-- 設定 -->
     <section class="pane" id="pane-data">
       <div class="ptitle">設定</div>
-      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.12.10（編集アプリ対応MP4・利用上の注意）</b></p>
+      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.12.12（PC・スマホ表示調整）</b></p>
       <p class="psub">ふだんは触らなくても大丈夫です。必要なときだけ変更してください</p>
 
       <div class="card">
@@ -886,7 +886,15 @@ setupDrop("drop","fileIn", async files=>{
   setStatus("dataStatus",`ファイルから計${total}件を追加（合計${state.features.length}件）\n`+msgs.join("\n"));
   fitToData();
 });
-function fitToData(){ if(state.route.length<2 && state.features.length){ map.fitBounds(L.latLngBounds(state.features.map(f=>f.ll)).pad(0.05)); } }
+// 地図をルートに合わせるとき、パネル（PC＝左／スマホ＝下）に隠れないよう余白をとる
+function fitPad(){
+  const el=document.getElementById("sheet"); if(!el) return {};
+  const r=el.getBoundingClientRect();
+  if(innerWidth>=900) return {paddingTopLeft:[Math.min(r.right,innerWidth*0.6)+24,40], paddingBottomRight:[80,40]};
+  const cover=Math.max(0,Math.min(innerHeight*0.6, innerHeight-r.top));
+  return {paddingTopLeft:[20,80], paddingBottomRight:[70,cover+20]};
+}
+function fitToData(){ if(state.route.length<2 && state.features.length){ map.fitBounds(L.latLngBounds(state.features.map(f=>f.ll)).pad(0.05), fitPad()); } }
 
 /* ========= ルート ========= */
 /* --- 予定ルート（地点＋徒歩ルート） --- */
@@ -1024,7 +1032,7 @@ setupDrop("routeDrop","routeIn", async files=>{
 document.getElementById("sampleBtn").onclick=()=>{
   // 中目黒駅 → 目黒川沿い → 五反田駅（概略）
   state.wps=[{ll:[35.6442,139.6985],name:"中目黒駅"},{ll:[35.6358,139.7098],name:"目黒川（太鼓橋付近）"},{ll:[35.6262,139.7236],name:"五反田駅"}];
-  state.autoResult=true; wpsChanged(); map.fitBounds(L.latLngBounds(state.wps.map(w=>w.ll)).pad(0.2));
+  state.autoResult=true; wpsChanged(); map.fitBounds(L.latLngBounds(state.wps.map(w=>w.ll)).pad(0.2), fitPad());
 };
 
 function routeChanged(fit){
@@ -1033,7 +1041,7 @@ function routeChanged(fit){
     L.polyline(state.route,{color:"#ffffff",weight:9,opacity:.9}).addTo(routeLayer); L.polyline(state.route,{color:"#2563eb",weight:5,opacity:.95}).addTo(routeLayer);
     L.circleMarker(state.route[0],{radius:7,color:"#fff",weight:2,fillColor:"#0b6e4f",fillOpacity:1}).bindTooltip("スタート").addTo(routeLayer);
     if(state.route.length>1) L.circleMarker(state.route[state.route.length-1],{radius:7,color:"#fff",weight:2,fillColor:"#1e3a8a",fillOpacity:1}).bindTooltip("ゴール").addTo(routeLayer);
-    if(fit && state.route.length>1) map.fitBounds(L.latLngBounds(state.route).pad(0.15));
+    if(fit && state.route.length>1) map.fitBounds(L.latLngBounds(state.route).pad(0.15), fitPad());
   }
   const len=routeLength(state.route);
   if(!state.drawing || state.route.length) setStatus("routeStatus", state.route.length>1 ? `ルート ${state.route.length}点・${(len/1000).toFixed(2)} km` : state.route.length ? "あと1地点以上追加してください" : "ルート未設定");
@@ -1277,7 +1285,7 @@ function stopRecording(){
   const len=routeLength(state.route);
   setStatus("routeStatus",`記録を停止しました（${(len/1000).toFixed(2)} km・約${fmtSteps(len)}歩・${fmtTime((Date.now()-gps.start)/1000)}）`);
   toast(`⏹ 記録を停止しました：${(len/1000).toFixed(2)} km・約${fmtSteps(len)}歩`,"ok",5000);
-  if(state.route.length>1){ map.fitBounds(L.latLngBounds(state.route).pad(0.15)); scheduleExplore(); }
+  if(state.route.length>1){ map.fitBounds(L.latLngBounds(state.route).pad(0.15), fitPad()); scheduleExplore(); }
 }
 recBtn.onclick=()=>{ state.recording ? stopRecording() : startRecording(false); };
 /* ========= 位置情報の設定ガイド ========= */
