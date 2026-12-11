@@ -377,7 +377,7 @@
     <!-- 設定 -->
     <section class="pane" id="pane-data">
       <div class="ptitle">設定</div>
-      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.12.12（PC・スマホ表示調整）</b></p>
+      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.12.12（無料版の透かし・PC表示調整）</b></p>
       <p class="psub">ふだんは触らなくても大丈夫です。必要なときだけ変更してください</p>
 
       <div class="card">
@@ -484,6 +484,11 @@ const NAME_KEYS = ["名称","name","Name","NAME","施設名称","施設名","ラ
 
 /* ========= アプリ版（iOS / Android）のときだけ使うネイティブ機能 ========= */
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+/* 無料版と有料版（Pro）
+   無料（Web版・アプリ未購入）：動画と画像に透かし／最大 1080p・30fps
+   Pro（iPhoneアプリのアプリ内課金）：透かしなし／1440p／60fps
+   ※ Pro はアプリ側が購入を確認したときだけ window.ARUKU_PRO=true にする（Web版では常に無料版） */
+function isPro(){ return NATIVE && window.ARUKU_PRO===true; }
 const NP = NATIVE ? { BG: Capacitor.registerPlugin("BackgroundGeolocation"), FS: Capacitor.registerPlugin("Filesystem"), SH: Capacitor.registerPlugin("Share") } : null;
 if(NATIVE) document.documentElement.classList.add("native");
 const blobToB64=b=>new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]); r.onerror=rej; r.readAsDataURL(b); });
@@ -2043,7 +2048,7 @@ const V_QUAL={
   hd: {label:"1080p", mbps:14, dims:{"9:16":[1080,1920], "1:1":[1440,1440], "16:9":[1920,1080]}},
   max:{label:"1440p", mbps:25, dims:{"9:16":[1440,2560], "1:1":[2160,2160], "16:9":[2560,1440]}},
 };
-function vQuality(){ const q=V_QUAL[document.getElementById("vQual").value]||V_QUAL.hd, fps=document.getElementById("vFps").checked?60:30;
+function vQuality(){ const pro=isPro(); let qk=document.getElementById("vQual").value; if(!pro&&qk==="max") qk="hd"; const q=V_QUAL[qk]||V_QUAL.hd, fps=(pro&&document.getElementById("vFps").checked)?60:30;
   return Object.assign({},q,{fps, mbps: q.mbps*(fps===60?1.6:1)}); }
 function vQualHint(){
   const q=vQuality(), r=document.getElementById("vRatio").value, [w,h]=q.dims[r], sec=(+document.getElementById("vDur").value||12)+2.5;
@@ -2182,6 +2187,21 @@ function vFrame(prog, tSec){
   if(V.showElev) drawElev(g,prog,u,FONT);
   g.textBaseline="alphabetic"; g.font=`400 ${10.5*u}px sans-serif`; g.fillStyle="rgba(255,255,255,.6)"; g.textAlign="right";
   g.fillText((V.is3d?"地図：OpenFreeMap © OpenMapTiles Data from OpenStreetMap / 標高：国土地理院":isCartoV()?"地図：© OpenStreetMap © CARTO":"地図：国土地理院")+" / スポット・写真：Wikipedia / カフェ：© OpenStreetMap / PLATEAU", W-12*u, H-8*u, W-24*u);
+  if(!isPro()) drawWatermark(g,W,H,u,FONT);
+  g.restore();
+}
+// 無料版の透かし（右上）
+function drawWatermark(g,W,H,u,FONT){
+  g.save(); g.textBaseline="middle"; g.textAlign="left";
+  const t1="あるく行路", t2="saract.jp/walk";
+  g.font=`800 ${17*u}px ${FONT}`; const w1=g.measureText(t1).width;
+  g.font=`600 ${11*u}px ${FONT}`; const w2=g.measureText(t2).width;
+  const pw=Math.max(w1,w2)+44*u, ph=48*u, x=W-pw-22*u, y=22*u;
+  roundRect(g,x,y,pw,ph,14*u); g.fillStyle="rgba(15,23,42,.55)"; g.fill();
+  g.lineWidth=1.2*u; g.strokeStyle="rgba(255,255,255,.35)"; g.stroke();
+  g.beginPath(); g.arc(x+16*u,y+ph/2,5*u,0,7); g.fillStyle="#38bdf8"; g.fill();
+  g.fillStyle="rgba(255,255,255,.95)"; g.font=`800 ${17*u}px ${FONT}`; g.fillText(t1,x+28*u,y+17*u);
+  g.fillStyle="rgba(186,230,253,.95)"; g.font=`600 ${11*u}px ${FONT}`; g.fillText(t2,x+28*u,y+34*u);
   g.restore();
 }
 /* 立ち止まりのタイムライン：歩く時間＋各スポットで止まる時間 ＝ 動画の長さ */
@@ -2354,5 +2374,13 @@ if(state.route.length>1) setTimeout(()=>scheduleExplore(),500);
 loadManifest();
 </script>
 <script>document.querySelectorAll(".siteHost").forEach(e=>e.textContent=location.host+"/*");</script>
+<script>
+(function(){ if(isPro()) return;
+  const q=document.getElementById("vQual"), o=q&&q.querySelector('option[value="max"]'); if(o){ o.disabled=true; o.textContent="最高画質（1440p）🔒 アプリ版"; }
+  const f=document.getElementById("vFps"); if(f){ f.checked=false; f.disabled=true; const l=f.closest("label"); if(l) l.firstChild.textContent="なめらか（60fps）🔒 アプリ版"; }
+  const h=document.getElementById("vQualHint"); if(h){ const n=document.createElement("p"); n.className="hint"; n.id="planNote"; n.style.cssText="margin:6px 0 0;padding:8px 10px;border-radius:10px;background:rgba(37,99,235,.08);color:#1e40af";
+    n.textContent="無料版：動画・画像の右上に「あるく行路」の透かしが入ります（最大 1080p・30fps）。透かしなし・1440p・60fps は iPhoneアプリ版の有料機能として準備中です。"; h.after(n); }
+})();
+</script>
 </body>
 </html>
