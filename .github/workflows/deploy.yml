@@ -1,1 +1,95 @@
-        run: python3 run.py 13100 --build-only
+# あるく行路：GitHub Pages と saract.jp/walk/（Xserver）の両方に公開する
+# ・GitHub に index.html をアップロードするだけで、両方が同じ内容になる
+# ・main に push したとき／毎月2日3:00（JST）／手動（Actions タブの Run workflow）で実行
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 1 * *"   # 毎月2日 3:00 JST にデータ更新
+  workflow_dispatch:
+    inputs:
+      codes:
+        description: "市区町村コード（スペース区切り）"
+        default: "13100"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: PLATEAU データ取得
+        run: |
+          CODES="${{ github.event.inputs.codes }}"
+          [ -z "$CODES" ] && CODES="13100"
+          python3 run.py $CODES --build-only
+      - name: 公開用フォルダ作成
+        run: |
+          mkdir -p _site
+          cp index.html _site/
+          cp -r data _site/ 2>/dev/null || true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Xserver 用にも保存
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # saract.jp/walk/ へ FTPS（暗号化）でアップロード
+  # GitHub の Settings → Secrets and variables → Actions に次の3つを登録すると動きます（未登録なら何もしません）
+  #   XSERVER_FTP_HOST ... Xserver の FTPホスト名（例 sv12345.xserver.jp）
+  #   XSERVER_FTP_USER ... walk フォルダ専用に作った FTP アカウント
+  #   XSERVER_FTP_PASS ... その FTP アカウントのパスワード
+  xserver:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: xserver
+      cancel-in-progress: false
+    env:
+      HAS_FTP: ${{ secrets.XSERVER_FTP_HOST != '' && secrets.XSERVER_FTP_USER != '' && secrets.XSERVER_FTP_PASS != '' }}
+    steps:
+      - name: 設定の確認
+        if: env.HAS_FTP != 'true'
+        run: echo "::notice::Xserver の FTP 設定（Secrets）が未登録のため、saract.jp/walk/ への公開をスキップしました"
+      - uses: actions/download-artifact@v4
+        if: env.HAS_FTP == 'true'
+        with:
+          name: site
+          path: _site
+      - name: saract.jp/walk/ にアップロード
+        if: env.HAS_FTP == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.XSERVER_FTP_HOST }}
+          username: ${{ secrets.XSERVER_FTP_USER }}
+          password: ${{ secrets.XSERVER_FTP_PASS }}
+          protocol: ftps
+          port: 21
+          local-dir: ./_site/
+          server-dir: ./
