@@ -347,7 +347,7 @@
     <!-- 動画 -->
     <section class="pane" id="pane-video">
       <div class="ptitle">動画</div>
-      <p class="psub">光る ◯ がルートを歩き、青い軌跡を描くアニメーションを作ります。3D では地形の起伏と建物が立体で見えます<br><small style="color:#94a3b8">ver 2026.11.22</small></p>
+      <p class="psub">光る ◯ がルートを歩き、青い軌跡を描くアニメーションを作ります。3D では地形の起伏と建物が立体で見えます<br><small style="color:#94a3b8">ver 2026.12.10</small></p>
       <div class="card">
         <label>タイトル</label>
         <input type="text" id="vTitle" value="あるく行路" maxlength="30">
@@ -377,8 +377,17 @@
     <!-- 設定 -->
     <section class="pane" id="pane-data">
       <div class="ptitle">設定</div>
-      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.11.22（編集アプリ対応MP4）</b></p>
+      <p class="psub" style="margin-top:-4px">バージョン：<b id="appVer">2026.12.10（編集アプリ対応MP4・利用上の注意）</b></p>
       <p class="psub">ふだんは触らなくても大丈夫です。必要なときだけ変更してください</p>
+
+      <div class="card">
+        <h3>ℹ️ このサイトについて</h3>
+        <p class="hint" style="line-height:1.7">・位置情報・ルート・GPSの記録は、この端末の中（ブラウザ）だけに保存します。運営者のサーバーには送りません。<br>
+        ・地名の検索、徒歩ルート、周辺スポットを調べるときは、その地点の座標を各サービス（国土地理院、OpenStreetMap、Wikipedia、PLATEAU など）に送って結果を受け取ります。<br>
+        ・写真は Wikimedia Commons の各ファイルのライセンスに従います。作った動画や画像をSNSなどで公開する場合は、写真の作者名・ライセンスの表示が必要になることがあります。<br>
+        ・観光スポットの情報は Wikipedia の記事をもとに自動で表示しています。内容の正確さや現在の営業状況は保証できません。お出かけ前に公式情報をご確認ください。<br>
+        ・本サイトは国土交通省 PLATEAU のオープンデータを利用していますが、国土交通省の公式サービスではありません。</p>
+      </div>
 
       <div class="card">
         <h3>👣 歩幅（歩数の計算用）</h3>
@@ -421,7 +430,7 @@
             <input type="password" id="gKey" placeholder="Google Maps Platform APIキー" autocomplete="off">
             <button class="btn" id="gKeySave" style="flex:0 0 auto">保存</button>
           </div>
-          <p class="hint">「Maps JavaScript API」と「Places API (New)」を有効にしたキーが必要です。キーはこの端末内だけに保存されます。「ウェブサイトの制限」で <code>saractofficial.github.io/*</code> を設定してください。</p>
+          <p class="hint">「Maps JavaScript API」と「Places API (New)」を有効にしたキーが必要です。キーはこの端末内だけに保存されます。「ウェブサイトの制限」で <code class="siteHost">このサイトのアドレス/*</code> を設定してください。</p>
           <button class="btn primary wide" id="gSearch">Google でおすすめを探す</button>
           <div id="gStatus" class="status" style="display:none"></div>
         </details>
@@ -2336,5 +2345,6 @@ window.__tourReady=true;
 if(state.route.length>1) setTimeout(()=>scheduleExplore(),500);
 loadManifest();
 </script>
+<script>document.querySelectorAll(".siteHost").forEach(e=>e.textContent=location.host+"/*");</script>
 </body>
 </html>
