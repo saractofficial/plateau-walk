@@ -1,6 +1,6 @@
-# あるく行路：GitHub Pages と saract.jp/walk/（Xserver）の両方に公開する
+# PLATEAU データを取得して GitHub Pages と saract.jp/walk/（Xserver）の両方に公開する
 # ・GitHub に index.html をアップロードするだけで、両方が同じ内容になる
-# ・main に push したとき／毎月2日3:00（JST）／手動（Actions タブの Run workflow）で実行
+# ・main に push したとき／毎月1日／手動（Actions タブの Run workflow）で実行
 name: Build & Deploy
 
 on:
@@ -62,9 +62,9 @@ jobs:
 
   # saract.jp/walk/ へ FTPS（暗号化）でアップロード
   # GitHub の Settings → Secrets and variables → Actions に次の3つを登録すると動きます（未登録なら何もしません）
-  #   XSERVER_FTP_HOST ... Xserver の FTPホスト名（例 sv12345.xserver.jp）
-  #   XSERVER_FTP_USER ... walk フォルダ専用に作った FTP アカウント
-  #   XSERVER_FTP_PASS ... その FTP アカウントのパスワード
+  #   XSERVER_FTP_HOST … Xserver の FTPホスト名（例 sv12345.xserver.jp）
+  #   XSERVER_FTP_USER … walk フォルダ専用に作った FTP アカウント
+  #   XSERVER_FTP_PASS … その FTP アカウントのパスワード
   xserver:
     needs: build
     runs-on: ubuntu-latest
